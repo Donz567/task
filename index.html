@@ -371,6 +371,19 @@ body {
 </style>
 </head>
 <body>
+
+<div id="mazeContainer" style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; z-index:9000; background:rgba(20,20,20,0.95); cursor:crosshair; backdrop-filter: blur(10px);">
+    <canvas id="mazeCanvas"></canvas>
+    <div id="mazeUI" style="position:absolute; top:30px; left:30px; color:white; font-size:24px; font-weight:bold; pointer-events:none; font-family: monospace;">
+        HEALTH: <span id="mazeHearts">❤️❤️❤️</span> <br>
+        LEVEL: <span id="mazeLevel">1</span> / 3
+    </div>
+    <div id="mazeMessage" style="position:absolute; top:50%; left:50%; transform:translate(-50%, -50%); color:white; font-size:36px; font-weight:bold; text-align:center; pointer-events:none; text-shadow: 0 0 15px #0dcaf0; transition: 0.3s;">
+        Move to the Green Start Area!
+    </div>
+    <button id="mazeCloseBtn" class="btn btn-outline-danger" style="position:absolute; top:30px; right:30px; z-index:9001; pointer-events:auto;" onclick="stopMazeGame()">Exit Maze</button>
+</div>
+
 <canvas id="cursorCanvas"></canvas>
 <div class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index: 2055" id="toastContainer"></div>
 
@@ -447,7 +460,8 @@ body {
         <img src="https://cdn-icons-png.flaticon.com/512/906/906334.png" alt="Task Icon" style="width: 80px; margin-bottom: 20px;">
         <h1 class="display-6 fw-bold mb-3">Exclusive Task Manager</h1>
         <p class="text-muted fs-5">Efficiency meets clarity. Your ultimate tool for tracking, logging, and managing daily operations.</p>
-        <div class="badge bg-primary bg-opacity-10 text-primary px-3 py-2 rounded-pill mt-2">✨ Version 2.2.0</div>
+        
+        <div class="badge bg-primary bg-opacity-10 text-primary px-3 py-2 rounded-pill mt-2" onclick="startMazeGame()" style="cursor:crosshair;" title="Secret Maze Level">✨ Version 2.2.0</div>
       </div>
       
       <div class="row justify-content-center g-4 text-center">
@@ -825,7 +839,6 @@ function filterTasks(isRefresh=false){
         
         filtered = filtered.filter(t => Object.values(t).some(val => String(val).toLowerCase().includes(search)));
         
-        // --- NEW: APPLY SORTING ---
         if (currentSort === "newest") {
             filtered.sort((a,b) => b._id - a._id);
         } else if (currentSort === "oldest") {
@@ -1592,105 +1605,316 @@ document.addEventListener("visibilitychange", () => {
 });
 
 // ==========================================
-// --- CURSOR PARTICLE EFFECT (LOGGED IN NAME) ---
+// --- SECRET MAZE GAME LOGIC ---
+// ==========================================
+const allMazeMaps = [
+    [ // Map 1: The Snake
+        "11111111111111111111",
+        "12000000110000000001",
+        "11111100110011111101",
+        "10000000110011000001",
+        "10111111110011001111",
+        "10110000000000000001",
+        "10110011111111111101",
+        "10000011000000001101",
+        "11111111001111000031",
+        "11111111111111111111"
+    ],
+    [ // Map 2: The Spiral
+        "11111111111111111111",
+        "12000000000000000001",
+        "10111111111111111101",
+        "10100000000000000101",
+        "10101111111111110101",
+        "10101300000000010101",
+        "10101111111111110101",
+        "10100000000000000101",
+        "10111111111111111101",
+        "11111111111111111111"
+    ],
+    [ // Map 3: Split Path
+        "11111111111111111111",
+        "12000110000000111111",
+        "11110110111110111111",
+        "11110000111110111111",
+        "11111111111110111111",
+        "11111110000000111111",
+        "11111110111111111111",
+        "11111110111111110031",
+        "11111110000000000011",
+        "11111111111111111111"
+    ],
+    [ // Map 4: Choke Points
+        "11111111111111111111",
+        "12011111111111111111",
+        "11011111111111111111",
+        "11000111111000000111",
+        "11110111111011110111",
+        "11110000000011110111",
+        "11111111111111110111",
+        "11111111111111110031",
+        "11111111111111111111",
+        "11111111111111111111"
+    ],
+    [ // Map 5: Checkerboard
+        "11111111111111111111",
+        "12001100110011001101",
+        "11101101110111011101",
+        "10000000000000000001",
+        "10111011101110111011",
+        "10111011101110111011",
+        "10000000000000000001",
+        "11011101110111011101",
+        "11001100110011001131",
+        "11111111111111111111"
+    ]
+];
+
+let mazeActive = false;
+let mazeState = 'waiting';
+let mazeHearts = 3;
+let currentMazeLevel = 0;
+let selectedMazeIndices = [];
+let currentMap = null;
+let mazeCellW = 0;
+let mazeCellH = 0;
+let mazeLastX = -1000, mazeLastY = -1000;
+
+const mCanvas = document.getElementById('mazeCanvas');
+const mCtx = mCanvas.getContext('2d');
+
+function startMazeGame() {
+    // Shuffle the 5 maps and pick exactly 3 unique ones
+    let indices = [0, 1, 2, 3, 4];
+    for (let i = indices.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [indices[i], indices[j]] = [indices[j], indices[i]];
+    }
+    selectedMazeIndices = indices.slice(0, 3);
+    
+    mazeHearts = 3;
+    currentMazeLevel = 0;
+    document.getElementById('mazeHearts').innerText = "❤️❤️❤️";
+    document.getElementById('mazeContainer').style.display = "block";
+    
+    mazeActive = true;
+    mazeLastX = mouse.x;
+    mazeLastY = mouse.y;
+    loadMazeLevel();
+}
+
+function stopMazeGame() {
+    mazeActive = false;
+    document.getElementById('mazeContainer').style.display = "none";
+}
+
+function loadMazeLevel() {
+    currentMap = allMazeMaps[selectedMazeIndices[currentMazeLevel]];
+    drawMazeStatic();
+    
+    document.getElementById('mazeLevel').innerText = currentMazeLevel + 1;
+    mazeState = 'waiting';
+    
+    const msg = document.getElementById('mazeMessage');
+    msg.innerText = "Move to the Green START Area!";
+    msg.style.color = "white";
+    msg.style.opacity = "1";
+}
+
+function drawMazeStatic() {
+    mCanvas.width = window.innerWidth;
+    mCanvas.height = window.innerHeight;
+    mazeCellW = mCanvas.width / 20;
+    mazeCellH = mCanvas.height / 10;
+    
+    mCtx.clearRect(0, 0, mCanvas.width, mCanvas.height);
+    
+    for(let r = 0; r < 10; r++) {
+        for(let c = 0; c < 20; c++) {
+            const type = currentMap[r][c];
+            if(type === '1') { // Wall
+                mCtx.fillStyle = '#1a1d20'; 
+                mCtx.strokeStyle = '#0dcaf0'; 
+                mCtx.lineWidth = 2;
+                mCtx.fillRect(c*mazeCellW, r*mazeCellH, mazeCellW, mazeCellH);
+                mCtx.strokeRect(c*mazeCellW, r*mazeCellH, mazeCellW, mazeCellH);
+            } else if(type === '2') { // Start
+                mCtx.fillStyle = 'rgba(25, 135, 84, 0.7)'; 
+                mCtx.fillRect(c*mazeCellW, r*mazeCellH, mazeCellW, mazeCellH);
+                mCtx.fillStyle = '#fff';
+                mCtx.font = "bold 20px Arial";
+                mCtx.textAlign = "center";
+                mCtx.fillText("START", c*mazeCellW + mazeCellW/2, r*mazeCellH + mazeCellH/2 + 7);
+            } else if(type === '3') { // End
+                mCtx.fillStyle = 'rgba(255, 193, 7, 0.7)'; 
+                mCtx.fillRect(c*mazeCellW, r*mazeCellH, mazeCellW, mazeCellH);
+                mCtx.fillStyle = '#fff';
+                mCtx.font = "bold 20px Arial";
+                mCtx.textAlign = "center";
+                mCtx.fillText("END", c*mazeCellW + mazeCellW/2, r*mazeCellH + mazeCellH/2 + 7);
+            }
+        }
+    }
+}
+
+function loseMazeHeart() {
+    mazeHearts--;
+    document.getElementById('mazeHearts').innerText = "❤️".repeat(mazeHearts) + "🖤".repeat(3 - mazeHearts);
+    
+    const msg = document.getElementById('mazeMessage');
+    msg.style.opacity = "1";
+    
+    if (mazeHearts <= 0) {
+        mazeActive = false;
+        msg.innerText = "💀 GAME OVER 💀";
+        msg.style.color = "#dc3545";
+        setTimeout(stopMazeGame, 2000);
+    } else {
+        mazeState = 'waiting';
+        msg.innerText = "Ouch! Move back to the START zone.";
+        msg.style.color = "#dc3545";
+    }
+}
+
+function winMazeLevel() {
+    mazeState = 'waiting';
+    currentMazeLevel++;
+    const msg = document.getElementById('mazeMessage');
+    msg.style.opacity = "1";
+    
+    if (currentMazeLevel >= 3) {
+        mazeActive = false;
+        msg.innerText = "🎉 YOU ESCAPED! 🎉";
+        msg.style.color = "#198754";
+        setTimeout(stopMazeGame, 3000);
+    } else {
+        msg.innerText = "Good Job! Loading next level...";
+        msg.style.color = "#20c997";
+        setTimeout(() => { loadMazeLevel(); }, 1500);
+    }
+}
+
+// ==========================================
+// --- RESPONSIVE FADING LINE EFFECT & GAME ENGINE ---
 // ==========================================
 const canvas = document.getElementById('cursorCanvas');
 const ctx = canvas.getContext('2d');
 canvas.width = window.innerWidth;
 canvas.height = window.innerHeight;
 
-let particlesArray = [];
-let hue = 200; // Starting color hue
+const trail = [];
+const trailLength = 45; // Short snappy tail
+let hue = 200;
 
-// --- NEW: Grab the logged in user's name! ---
-// (If no one is logged in yet, it will default to "Welcome!")
-const trailText = localStorage.getItem("agent") || "Welcome!";
+let mouse = { x: -1000, y: -1000 };
+let isMoving = false;
+let fadeOut = 0; 
+let moveTimeout;
+
+for (let i = 0; i < trailLength; i++) {
+    trail.push({ x: mouse.x, y: mouse.y });
+}
 
 window.addEventListener('resize', () => {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
+    if (mazeActive) drawMazeStatic();
 });
-
-const mouse = { x: undefined, y: undefined };
-let lastSpawn = { x: 0, y: 0 };
-const minSpawnDistance = 45; // Adjust this number if words are too close/far
 
 window.addEventListener('mousemove', (event) => {
-    mouse.x = event.x;
-    mouse.y = event.y;
+    mouse.x = event.clientX;
+    mouse.y = event.clientY;
     
-    // Check distance between current mouse and the last spawned word
-    const dx = mouse.x - lastSpawn.x;
-    const dy = mouse.y - lastSpawn.y;
-    const distance = Math.sqrt(dx * dx + dy * dy);
+    isMoving = true;
+    fadeOut = 1; 
     
-    // Only spawn if it has moved far enough
-    if (distance > minSpawnDistance) {
-        particlesArray.push(new Particle());
-        lastSpawn.x = mouse.x;
-        lastSpawn.y = mouse.y;
+    clearTimeout(moveTimeout);
+    moveTimeout = setTimeout(() => {
+        isMoving = false;
+    }, 50); 
+    
+    // --- MAZE COLLISION DETECTION ---
+    if (mazeActive) {
+        // Anti-cheat interpolation check
+        if (mazeLastX !== -1000) {
+            const dist = Math.hypot(mouse.x - mazeLastX, mouse.y - mazeLastY);
+            const steps = Math.max(1, Math.floor(dist / 5)); // Check every 5 pixels between frames
+            
+            for(let i = 1; i <= steps; i++) {
+                const cx = mazeLastX + (mouse.x - mazeLastX) * (i/steps);
+                const cy = mazeLastY + (mouse.y - mazeLastY) * (i/steps);
+                
+                const col = Math.floor(cx / mazeCellW);
+                const row = Math.floor(cy / mazeCellH);
+                
+                if(row >= 0 && row < 10 && col >= 0 && col < 20) {
+                    const cell = currentMap[row][col];
+                    
+                    if(mazeState === 'waiting' && cell === '2') {
+                        mazeState = 'playing';
+                        document.getElementById('mazeMessage').innerText = "Reach the Gold Exit!";
+                        document.getElementById('mazeMessage').style.color = "#ffc107";
+                        document.getElementById('mazeMessage').style.opacity = "0.2"; 
+                    }
+                    else if(mazeState === 'playing') {
+                        if (cell === '1') {
+                            loseMazeHeart();
+                            break; 
+                        } else if (cell === '3') {
+                            winMazeLevel();
+                            break; 
+                        }
+                    }
+                }
+            }
+        }
+        mazeLastX = mouse.x;
+        mazeLastY = mouse.y;
     }
 });
 
-class Particle {
-    constructor() {
-        this.x = mouse.x;
-        this.y = mouse.y;
-        this.size = 12; // Font size of the name
-        
-        // Gentle float upwards and sideways
-        this.speedX = Math.random() * 1 - 0.5; 
-        this.speedY = Math.random() * -1 - 0.5; 
-        
-        // Dynamic gradient color
-        this.color = `hsl(${hue}, 100%, 60%)`; 
-        this.life = 1; 
-    }
-    
-    update() {
-        this.x += this.speedX;
-        this.y += this.speedY;
-        this.life -= 0.015; // Slow fade
-        
-        // Slightly scale text up as it fades
-        this.size += 0.1;
-    }
-    
-    draw() {
-        ctx.globalAlpha = Math.max(0, this.life); 
-        ctx.fillStyle = this.color;
-        ctx.font = `bold ${this.size}px Arial`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        
-        // Stamp the dynamic name!
-        ctx.fillText(trailText, this.x, this.y);
-    }
-}
+function animateLine() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-function handleParticles() {
-    for (let i = 0; i < particlesArray.length; i++) {
-        particlesArray[i].update();
-        particlesArray[i].draw();
-        
-        if (particlesArray[i].life <= 0) {
-            particlesArray.splice(i, 1);
-            i--;
+    if (!isMoving) {
+        fadeOut = Math.max(0, fadeOut - 0.08); 
+    }
+
+    trail[0].x = mouse.x;
+    trail[0].y = mouse.y;
+
+    const speed = 0.85; 
+
+    for (let i = 1; i < trailLength; i++) {
+        trail[i].x += (trail[i - 1].x - trail[i].x) * speed;
+        trail[i].y += (trail[i - 1].y - trail[i].y) * speed;
+    }
+
+    if (fadeOut > 0) {
+        for (let i = trailLength - 1; i > 0; i--) {
+            const p1 = trail[i];
+            const p2 = trail[i - 1];
+
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+            
+            const size = ((trailLength - i) / trailLength) * 15; 
+            const alpha = ((trailLength - i) / trailLength) * fadeOut;
+            
+            ctx.strokeStyle = `hsla(${hue - i}, 100%, 60%, ${alpha})`; 
+            ctx.lineWidth = size;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.stroke();
         }
     }
+
+    hue += 3; 
+    requestAnimationFrame(animateLine);
 }
 
-function animateParticles() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    handleParticles();
-    
-    // Shift the hue continuously to create the gradient effect
-    hue += 2; 
-    
-    requestAnimationFrame(animateParticles);
-}
-
-animateParticles();
+animateLine();
 </script>
 </body>
 </html>
