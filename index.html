@@ -347,8 +347,8 @@ body {
     left: 0;
     width: 100vw;
     height: 100vh;
-    pointer-events: none; /* Lets you click through the canvas */
-    z-index: 9999; /* Keeps it on top of everything */
+    pointer-events: none; 
+    z-index: 9999; 
 }
 /* --- DARK MODE OVERRIDES --- */
 [data-bs-theme="dark"] body { background-color: #121212; color: #e0e0e0; }
@@ -368,9 +368,28 @@ body {
 [data-bs-theme="dark"] .status-wip { background: #6f42c1; color: #fff; }
 [data-bs-theme="dark"] .label-task-text, [data-bs-theme="dark"] .label-subtask-text, [data-bs-theme="dark"] .label-brand-text { color: #000; }
 [data-bs-theme="dark"] .task-item { background-color: #2d2d2d !important; color: #eee; border-color: #444 !important; }
+
+/* Menu Hover FX */
+.game-btn { transition: transform 0.2s; }
+.game-btn:hover { transform: scale(1.05); }
 </style>
 </head>
 <body>
+
+<div id="gameMenuContainer" style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; z-index:9000; background:rgba(20,20,20,0.95); backdrop-filter: blur(10px); flex-direction: column; align-items: center; justify-content: center;">
+    <h1 class="text-white mb-5 fw-bold" style="font-size: 3rem; text-shadow: 0 0 20px #0dcaf0;">Select a Game</h1>
+    <div class="d-flex gap-4 flex-wrap justify-content-center">
+        <button class="btn btn-outline-info btn-lg p-4 game-btn" onclick="startMazeGame()">
+            <i class="bi bi-controller d-block mb-2" style="font-size: 2rem;"></i>
+            Maze Escape
+        </button>
+        <button class="btn btn-outline-warning btn-lg p-4 game-btn" onclick="startBrickGame()">
+            <i class="bi bi-bricks d-block mb-2" style="font-size: 2rem;"></i>
+            Ball vs Brick
+        </button>
+    </div>
+    <button class="btn btn-danger mt-5" onclick="closeGameMenu()">Close</button>
+</div>
 
 <div id="mazeContainer" style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; z-index:9000; background:rgba(20,20,20,0.95); cursor:crosshair; backdrop-filter: blur(10px);">
     <canvas id="mazeCanvas"></canvas>
@@ -382,6 +401,18 @@ body {
         Move to the Green Start Area!
     </div>
     <button id="mazeCloseBtn" class="btn btn-outline-danger" style="position:absolute; top:30px; right:30px; z-index:9001; pointer-events:auto;" onclick="stopMazeGame()">Exit Maze</button>
+</div>
+
+<div id="brickContainer" style="display:none; position:fixed; top:0; left:0; width:100vw; height:100vh; z-index:9000; background:rgba(20,20,20,0.95); cursor:crosshair; backdrop-filter: blur(10px);">
+    <canvas id="brickCanvas"></canvas>
+    <div id="brickUI" style="position:absolute; top:30px; left:30px; color:white; font-size:24px; font-weight:bold; pointer-events:none; font-family: monospace; z-index: 9002;">
+        LIVES: <span id="brickLives">❤️❤️❤️</span> <br>
+        SCORE: <span id="brickScore">0</span>
+    </div>
+    <div id="brickMessage" style="position:absolute; top:50%; left:50%; transform:translate(-50%, -50%); color:white; font-size:36px; font-weight:bold; text-align:center; pointer-events:none; text-shadow: 0 0 15px #ffc107; transition: 0.3s; display:none; z-index: 9002;">
+        Game Over!
+    </div>
+    <button class="btn btn-outline-danger" style="position:absolute; top:30px; right:30px; z-index:9001; pointer-events:auto;" onclick="stopBrickGame()">Exit Game</button>
 </div>
 
 <canvas id="cursorCanvas"></canvas>
@@ -461,7 +492,7 @@ body {
         <h1 class="display-6 fw-bold mb-3">Exclusive Task Manager</h1>
         <p class="text-muted fs-5">Efficiency meets clarity. Your ultimate tool for tracking, logging, and managing daily operations.</p>
         
-        <div class="badge bg-primary bg-opacity-10 text-primary px-3 py-2 rounded-pill mt-2" onclick="startMazeGame()" style="cursor:crosshair;" title="Secret Maze Level">✨ Version 2.2.0</div>
+        <div class="badge bg-primary bg-opacity-10 text-primary px-3 py-2 rounded-pill mt-2" onclick="openGameMenu()" style="cursor:crosshair;" title="Secret Arcade">✨ Version 2.2.0</div>
       </div>
       
       <div class="row justify-content-center g-4 text-center">
@@ -712,7 +743,7 @@ async function fetchTasks() {
         obj._dateParsed = parseSheetDate(obj["Date Assigned"]);
         
         const agentsAssigned = (obj["Agent Assigned"] || "")
-            .split(",")                  
+            .split(",")                 
             .map(a => a.trim())          
             .map(a => agentMap[a] || a) 
             .filter(a => a);             
@@ -1556,7 +1587,7 @@ function generateWorkLog() {
   const rows = logs.map(l => {
     const brand = toProperCase(normalizeBrandName(l.brand));
     const taskCategory = l.subtask || ""; 
-    const taskTitle = l.task || "";       
+    const taskTitle = l.task || "";        
     const status = l.status || "";
 
     const escape = (txt) => `"${txt.replace(/"/g, '""')}"`;
@@ -1603,6 +1634,18 @@ document.addEventListener("visibilitychange", () => {
         updateFavicon(0);
     }
 });
+
+// ==========================================
+// --- GAME MENU HUB ---
+// ==========================================
+function openGameMenu() {
+    document.getElementById("gameMenuContainer").style.display = "flex";
+}
+
+function closeGameMenu() {
+    document.getElementById("gameMenuContainer").style.display = "none";
+}
+
 
 // ==========================================
 // --- SECRET MAZE GAME LOGIC ---
@@ -1684,6 +1727,7 @@ const mCanvas = document.getElementById('mazeCanvas');
 const mCtx = mCanvas.getContext('2d');
 
 function startMazeGame() {
+    closeGameMenu();
     // Shuffle the 5 maps and pick exactly 3 unique ones
     let indices = [0, 1, 2, 3, 4];
     for (let i = indices.length - 1; i > 0; i--) {
@@ -1795,7 +1839,246 @@ function winMazeLevel() {
 }
 
 // ==========================================
-// --- RESPONSIVE FADING LINE EFFECT & GAME ENGINE ---
+// --- BALL VS BRICK GAME LOGIC ---
+// ==========================================
+const bCanvas = document.getElementById('brickCanvas');
+const bCtx = bCanvas.getContext('2d');
+let brickActive = false;
+let bReqId;
+let bScore = 0;
+let bLives = 3;
+
+let bBall = { x: 0, y: 0, dx: 6, dy: -6, radius: 10 };
+let bPaddle = { w: 120, h: 15, x: 0 };
+let bBricks = [];
+let bCols = 10, bRows = 6;
+let bPowerUps = [];
+
+const POWERUP_TYPES = ['expand', 'shrink', 'slow', 'life'];
+
+function startBrickGame() {
+    closeGameMenu();
+    brickActive = true;
+    bScore = 0;
+    bLives = 3;
+    document.getElementById('brickContainer').style.display = "block";
+    document.getElementById('brickMessage').style.display = "none";
+    updateBrickUI();
+    initBrickLevel();
+    drawBrickGame();
+}
+
+function stopBrickGame() {
+    brickActive = false;
+    cancelAnimationFrame(bReqId);
+    document.getElementById('brickContainer').style.display = "none";
+}
+
+function initBrickLevel() {
+    bCanvas.width = window.innerWidth;
+    bCanvas.height = window.innerHeight;
+
+    bBall.x = bCanvas.width / 2;
+    bBall.y = bCanvas.height - 60;
+    bBall.dx = (Math.random() > 0.5 ? 6 : -6);
+    bBall.dy = -6;
+
+    bPaddle.w = 120; // reset size
+    bPaddle.x = (bCanvas.width - bPaddle.w) / 2;
+    
+    bPowerUps = []; // clear powerups
+
+    let totalPadding = (bCols + 1) * 15;
+    let brickW = (bCanvas.width - totalPadding) / bCols;
+    let brickH = 30;
+
+    bBricks = [];
+    for(let c=0; c<bCols; c++) {
+        bBricks[c] = [];
+        for(let r=0; r<bRows; r++) {
+            let bX = (c * (brickW + 15)) + 15;
+            let bY = (r * (brickH + 15)) + 60;
+            
+            // Generate Map Pattern
+            let bType = 1; // Normal (1 hit)
+            if (r === 0 && c % 3 === 0) bType = -1; // Solid
+            else if (r === 1 || (r === 2 && c % 2 === 0)) bType = 2; // Hard (2 hits)
+            
+            bBricks[c][r] = { x: bX, y: bY, status: bType, w: brickW, h: brickH };
+        }
+    }
+}
+
+function updateBrickUI() {
+    document.getElementById('brickScore').innerText = bScore;
+    document.getElementById('brickLives').innerText = "❤️".repeat(Math.min(5, bLives)) + (bLives < 3 ? "🖤".repeat(3 - bLives) : "");
+}
+
+function spawnPowerUp(x, y) {
+    if (Math.random() < 0.25) { // 25% chance
+        const type = POWERUP_TYPES[Math.floor(Math.random() * POWERUP_TYPES.length)];
+        let icon = "⭐";
+        if (type === 'expand') icon = "↔️";
+        if (type === 'shrink') icon = "><";
+        if (type === 'slow') icon = "🐢";
+        if (type === 'life') icon = "❤️";
+        
+        bPowerUps.push({ x: x, y: y, type: type, icon: icon, dy: 3 });
+    }
+}
+
+function applyPowerUp(type) {
+    if (type === 'expand') bPaddle.w = Math.min(bPaddle.w + 40, 300);
+    if (type === 'shrink') bPaddle.w = Math.max(bPaddle.w - 30, 60);
+    if (type === 'life') { bLives++; updateBrickUI(); }
+    if (type === 'slow') {
+        let speed = Math.hypot(bBall.dx, bBall.dy);
+        if (speed > 5) {
+            bBall.dx *= 0.8;
+            bBall.dy *= 0.8;
+        }
+    }
+}
+
+function drawBrickGame() {
+    if(!brickActive) return;
+
+    bCtx.clearRect(0, 0, bCanvas.width, bCanvas.height);
+
+    // Draw Bricks
+    for(let c=0; c<bCols; c++) {
+        for(let r=0; r<bRows; r++) {
+            let b = bBricks[c][r];
+            if(b.status !== 0) {
+                if (b.status === -1) {
+                    bCtx.fillStyle = "#6c757d"; // Gray (Solid)
+                } else if (b.status === 2) {
+                    bCtx.fillStyle = "#fd7e14"; // Orange (Hard)
+                } else {
+                    bCtx.fillStyle = `hsl(${(c * 30 + r * 15)}, 100%, 60%)`; // Normal
+                }
+                
+                bCtx.fillRect(b.x, b.y, b.w, b.h);
+                bCtx.strokeStyle = "rgba(255,255,255,0.3)";
+                bCtx.strokeRect(b.x, b.y, b.w, b.h);
+            }
+        }
+    }
+
+    // Draw PowerUps
+    for (let i = bPowerUps.length - 1; i >= 0; i--) {
+        let p = bPowerUps[i];
+        p.y += p.dy;
+        bCtx.font = "24px Arial";
+        bCtx.textAlign = "center";
+        bCtx.fillText(p.icon, p.x, p.y);
+        
+        // Paddle Collision for PowerUp
+        if (p.y > bCanvas.height - 20 - bPaddle.h && p.x > bPaddle.x && p.x < bPaddle.x + bPaddle.w) {
+            applyPowerUp(p.type);
+            bPowerUps.splice(i, 1);
+        } else if (p.y > bCanvas.height) {
+            bPowerUps.splice(i, 1); // Missed it
+        }
+    }
+
+    // Draw Paddle
+    bCtx.fillStyle = "#0dcaf0";
+    bCtx.shadowColor = "#0dcaf0";
+    bCtx.shadowBlur = 10;
+    bCtx.fillRect(bPaddle.x, bCanvas.height - bPaddle.h - 20, bPaddle.w, bPaddle.h);
+    bCtx.shadowBlur = 0; // reset
+
+    // Draw Ball
+    bCtx.beginPath();
+    bCtx.arc(bBall.x, bBall.y, bBall.radius, 0, Math.PI*2);
+    bCtx.fillStyle = "#ffc107";
+    bCtx.fill();
+    bCtx.closePath();
+
+    // Collision Logic: Walls
+    if(bBall.x + bBall.dx > bCanvas.width - bBall.radius || bBall.x + bBall.dx < bBall.radius) {
+        bBall.dx = -bBall.dx;
+    }
+    if(bBall.y + bBall.dy < bBall.radius) {
+        bBall.dy = -bBall.dy;
+    } else if(bBall.y + bBall.dy > bCanvas.height - bBall.radius - 20 - bPaddle.h) {
+        // Paddle Hit
+        if(bBall.x > bPaddle.x && bBall.x < bPaddle.x + bPaddle.w) {
+            bBall.dy = -Math.abs(bBall.dy); // Force it upwards
+            let hitPoint = bBall.x - (bPaddle.x + bPaddle.w/2);
+            bBall.dx = hitPoint * 0.15;
+            
+            // Gradually speed ball up to make it harder
+            let speed = Math.hypot(bBall.dx, bBall.dy);
+            if (speed < 12) {
+                bBall.dx *= 1.05;
+                bBall.dy *= 1.05;
+            }
+        } else if(bBall.y + bBall.dy > bCanvas.height - bBall.radius) {
+            // Missed
+            bLives--;
+            bPowerUps = []; // Clear falling items
+            updateBrickUI();
+            if(!bLives) {
+                document.getElementById('brickMessage').innerText = "GAME OVER";
+                document.getElementById('brickMessage').style.display = "block";
+                setTimeout(stopBrickGame, 2500);
+                return;
+            } else {
+                bBall.x = bCanvas.width/2;
+                bBall.y = bCanvas.height-60;
+                bBall.dx = (Math.random() > 0.5 ? 6 : -6);
+                bBall.dy = -6;
+                bPaddle.w = 120; // reset paddle on death
+                bPaddle.x = (bCanvas.width-bPaddle.w)/2;
+            }
+        }
+    }
+
+    // Collision Logic: Bricks
+    let totalBreakableBricks = 0;
+    for(let c=0; c<bCols; c++) {
+        for(let r=0; r<bRows; r++) {
+            let b = bBricks[c][r];
+            if(b.status > 0) totalBreakableBricks++; // Count only breakable bricks
+            
+            if(b.status !== 0) {
+                if(bBall.x > b.x && bBall.x < b.x + b.w && bBall.y > b.y && bBall.y < b.y + b.h) {
+                    bBall.dy = -bBall.dy;
+                    
+                    if (b.status > 0) { // If not solid
+                        b.status--;
+                        if (b.status === 0) {
+                            bScore += 10;
+                            spawnPowerUp(b.x + b.w/2, b.y + b.h);
+                        } else {
+                            bScore += 5; // Hard brick hit
+                        }
+                        updateBrickUI();
+                    }
+                }
+            }
+        }
+    }
+
+    if(totalBreakableBricks === 0) {
+        document.getElementById('brickMessage').innerText = "YOU WIN!";
+        document.getElementById('brickMessage').style.display = "block";
+        setTimeout(stopBrickGame, 2500);
+        return;
+    }
+
+    // Move Ball
+    bBall.x += bBall.dx;
+    bBall.y += bBall.dy;
+
+    bReqId = requestAnimationFrame(drawBrickGame);
+}
+
+
+// ==========================================
+// --- RESPONSIVE FADING LINE EFFECT ---
 // ==========================================
 const canvas = document.getElementById('cursorCanvas');
 const ctx = canvas.getContext('2d');
@@ -1819,6 +2102,7 @@ window.addEventListener('resize', () => {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
     if (mazeActive) drawMazeStatic();
+    if (brickActive) initBrickLevel();
 });
 
 window.addEventListener('mousemove', (event) => {
@@ -1832,6 +2116,14 @@ window.addEventListener('mousemove', (event) => {
     moveTimeout = setTimeout(() => {
         isMoving = false;
     }, 50); 
+
+    // Handle Brick Paddle Movement
+    if (brickActive) {
+        let relativeX = mouse.x;
+        if(relativeX > 0 && relativeX < window.innerWidth) {
+            bPaddle.x = relativeX - bPaddle.w/2;
+        }
+    }
     
     // --- MAZE COLLISION DETECTION ---
     if (mazeActive) {
