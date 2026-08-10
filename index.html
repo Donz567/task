@@ -907,7 +907,8 @@ function showDetail(task) {
             const lower = t.toLowerCase();
             if (lower.startsWith("admin") || lower.startsWith("none")) return t;
             if (t.includes("[brand]")) {
-                return t.replace(/\[brand\]/g, brand) + ` (${cardTitle})`;
+                // Convert the brand to lowercase here
+                return t.replace(/\[brand\]/g, brand.toLowerCase()) + ` (${cardTitle})`;
             }
             return t;
         });
